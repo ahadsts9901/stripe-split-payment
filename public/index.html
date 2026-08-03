@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stripe Split Payment ($100)</title>
+    <!-- Stripe.js Library -->
+    <script src="https://js.stripe.com/v3/"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #f7f9fc;
+        }
+
+        .payment-box {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 400px;
+        }
+
+        h2 {
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+        input,
+        #card-element {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 15px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            background: #6772e5;
+            color: white;
+            border: none;
+            padding: 12px;
+            font-size: 16px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #5469d4;
+        }
+
+        #payment-result {
+            margin-top: 15px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="payment-box">
+        <h2>Pay $100 (Split: 90/10)</h2>
+
+        <!-- Testing ke liye input filed jahan aap target connected account ki id likhein -->
+        <input type="text" id="connected-account" placeholder="Enter Connected Account ID (acct_...)" required>
+
+        <!-- Stripe Card Element wrapper -->
+        <div id="card-element"></div>
+
+        <button id="pay-button">Pay Now</button>
+        <p id="payment-result"></p>
+    </div>
+
+    <script>
+        // Apni Stripe PUBLISHABLE key yahan dalein
+        const stripe = Stripe('pk_test_your_publishable_key_here');
+        const elements = stripe.elements();
+        const cardElement = elements.create('card');
+        cardElement.mount('#card-element');
+
+        const payButton = document.getElementById('pay-button');
+        const resultText = document.getElementById('payment-result');
+
+        payButton.addEventListener('click', async () => {
+            payButton.disabled = true;
+            resultText.innerText = "Processing...";
+
+            const connectedAccountId = document.getElementById('connected-account').value;
+
+            if (!connectedAccountId) {
+                resultText.innerText = "Please enter a Connected Account ID first!";
+                payButton.disabled = false;
+                return;
+            }
+
+            try {
+                // 1. Backend se Client Secret mangwayein
+                const response = await fetch('/api/create-split-payment', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ connectedAccountId: connectedAccountId })
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                // 2. Stripe client side par payment confirm karega
+                const result = await stripe.confirmCardPayment(data.clientSecret, {
+                    payment_method: { card: cardElement }
+                });
+
+                if (result.error) {
+                    resultText.style.color = "red";
+                    resultText.innerText = result.error.message;
+                    payButton.disabled = false;
+                } else {
+                    if (result.paymentIntent.status === 'succeeded') {
+                        resultText.style.color = "green";
+                        resultText.innerText = "Success! $90 sent to Seller, $10 kept by Platform.";
+                    }
+                }
+            } catch (err) {
+                resultText.style.color = "red";
+                resultText.innerText = err.message;
+                payButton.disabled = false;
+            }
+        });
+    </script>
+</body>
+
+</html>
